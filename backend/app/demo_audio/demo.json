@@ -1,0 +1,80 @@
+{
+  "phrases": [
+    {
+      "id": "confirm",
+      "hindi": "हाँ",
+      "hinglish": "Haan (Confirm)",
+      "context": "home",
+      "takes": [
+        "confirm_1.wav",
+        "confirm_2.wav"
+      ]
+    },
+    {
+      "id": "p1",
+      "hindi": "मुझे डॉक्टर से मिलना है",
+      "hinglish": "Mujhe doctor se milna hai",
+      "context": "hospital",
+      "takes": [
+        "p1_1.wav",
+        "p1_2.wav"
+      ]
+    },
+    {
+      "id": "p3",
+      "hindi": "कृपया थोड़ा पानी दीजिए",
+      "hinglish": "Kripya thoda paani dijiye",
+      "context": "hospital",
+      "takes": [
+        "p3_1.wav",
+        "p3_2.wav"
+      ]
+    },
+    {
+      "id": "p5",
+      "hindi": "यह कितने का है?",
+      "hinglish": "Yeh kitne ka hai?",
+      "context": "shop",
+      "takes": [
+        "p5_1.wav",
+        "p5_2.wav"
+      ]
+    },
+    {
+      "id": "p8",
+      "hindi": "मुझे मदद चाहिए",
+      "hinglish": "Mujhe madad chahiye",
+      "context": "home",
+      "takes": [
+        "p8_1.wav",
+        "p8_2.wav"
+      ]
+    }
+  ],
+  "samples": [
+    {
+      "id": "doctor",
+      "label": "Doctor, with “umm”",
+      "file": "sample_doctor.wav",
+      "script": "हम्म मुझे डॉक्टर से मिलना है"
+    },
+    {
+      "id": "water",
+      "label": "Water",
+      "file": "sample_water.wav",
+      "script": "कृपया थोड़ा पानी दीजिए"
+    },
+    {
+      "id": "new",
+      "label": "Unsaved sentence",
+      "file": "sample_new.wav",
+      "script": "हम्म मुझे मुझे गरम चाय चाहिए"
+    },
+    {
+      "id": "haan",
+      "label": "Haan",
+      "file": "sample_haan.wav",
+      "script": "हाँ"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+__pycache__/
+*.pyc
+.venv/
+# Voice recordings and local test output stay on this machine.
+data/
+# Local editor and assistant settings.
+.claude/

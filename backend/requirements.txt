@@ -1,0 +1,10 @@
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+soundfile==0.14.0
+numpy==2.5.5
+scipy==1.18.1
+numba==0.68.1
+soxr==1.1.0
+librosa==1.0.1
+google-genai==3.6.1

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 482 100" width="482" height="100" role="img" aria-label="Awaz">
+  <g fill="none" stroke="#07080C" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="50" cy="50" r="38"/><path d="M88 12v76"/>
+    <path d="M136 12l22 76 26-54 26 54 22-76"/>
+    <circle cx="316" cy="50" r="38"/><path d="M354 12v76"/>
+    <path d="M400 12h70l-70 76h70"/>
+  </g>
+</svg>

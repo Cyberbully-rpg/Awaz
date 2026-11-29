@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Awaz">
+  <path d="M112 398 256 108l144 290" fill="none" stroke="#07080C" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+  <g stroke-width="32" stroke-linecap="round">
+    <path d="M211 340v34" stroke="#07080C"/>
+    <path d="M256 270v128" stroke="#07080C"/>
+    <path d="M301 340v34" stroke="#07080C"/>
+  </g>
+</svg>
