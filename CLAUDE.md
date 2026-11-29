@@ -1,4 +1,4 @@
-# CLAUDE.md — Project Awaz (Scalar × Wispr Voice Agent Hackathon)
+# CLAUDE.md — Project Awaz (Build for Bharat Hackathon)
 
 This file is the single source of truth for **Claude Code** when building, testing, and debugging **Project Awaz**. Read this entire file before writing any code.
 
