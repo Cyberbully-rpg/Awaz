@@ -1,66 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Bars } from "./Bars";
+import { Icon, type IconName } from "./Icon";
 
-export type PttMode = "idle" | "confirm";
+export type PttMode = "idle" | "confirm" | "speaking";
+type PttState = PttMode | "recording";
 
 function isTypingTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
-const THEMES = {
-  idle: {
-    face: "from-indigo-400 via-indigo-500 to-indigo-600",
-    glow: "shadow-[0_24px_70px_-14px_rgb(108_77_255/0.95)]",
-    bars: "#a593ff",
-    halo: "bg-indigo-500/30",
-  },
-  confirm: {
-    face: "from-emerald-300 via-emerald-500 to-teal-700",
-    glow: "shadow-[0_24px_70px_-14px_rgb(16_185_129/0.95)]",
-    bars: "#34d399",
-    halo: "bg-emerald-500/25",
-  },
-  // Saffron is the brand colour for the speaker's own voice.
-  recording: {
-    face: "from-amber-300 via-saffron to-orange-600",
-    glow: "shadow-[0_24px_90px_-10px_rgb(255_166_33/0.95)]",
-    bars: "#ffb84a",
-    halo: "bg-saffron/30",
-  },
-} as const;
-
-const BAR_COUNT = 64;
-
-/** A ring of bars around the microphone that moves with the live input level. */
-function VoiceRing({ level, elapsedMs, recording, color }: { level: number; elapsedMs: number; recording: boolean; color: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 200 200" className="absolute inset-0 h-full w-full">
-      {Array.from({ length: BAR_COUNT }, (_, i) => {
-        const t = elapsedMs / 110;
-        const shape = Math.abs(Math.sin(i * 0.55 + t) * 0.6 + Math.sin(i * 1.7 - t * 0.7) * 0.4);
-        const length = recording ? 4 + Math.min(1, 0.2 + level * 1.3) * 26 * shape : 3 + 6 * Math.abs(Math.sin(i * 0.4));
-        return (
-          <line
-            key={i}
-            x1="100"
-            x2="100"
-            // Rounded so the server and browser render identical markup.
-            y1={(34 - Math.min(length, 30)).toFixed(2)}
-            y2="34"
-            stroke={color}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            transform={`rotate(${(i * 360) / BAR_COUNT} 100 100)`}
-            className={recording ? undefined : "awaz-tick"}
-            style={recording ? { opacity: 0.9 } : { animationDelay: `${((i % 32) / 32) * -2.8}s` }}
-          />
-        );
-      })}
-    </svg>
-  );
-}
+// The brand's four mic states. Each differs in icon and label as well as colour.
+const STATES: Record<PttState, { face: string; ring: string; bars: string; icon: IconName }> = {
+  idle: { face: "bg-neel", ring: "shadow-[0_0_0_14px_rgb(7_57_60/0.12)]", bars: "bg-kesar", icon: "speak" },
+  recording: { face: "bg-record", ring: "shadow-[0_0_0_14px_rgb(196_34_47/0.25)]", bars: "bg-record", icon: "speak" },
+  confirm: { face: "bg-confirm", ring: "shadow-[0_0_0_14px_rgb(33_122_55/0.2)]", bars: "bg-confirm", icon: "confirm" },
+  speaking: { face: "bg-mor", ring: "shadow-[0_0_0_14px_rgb(11_127_117/0.18)]", bars: "bg-mor", icon: "listen" },
+};
 
 /** A press shorter than this is a tap: recording stays on until the next tap. */
 const TAP_MS = 350;
@@ -94,6 +52,7 @@ export function PushToTalkButton({
   disabled?: boolean;
   busy?: boolean;
   mode?: PttMode;
+  /** What the button will do, shown under it. */
   label: string;
   size?: "lg" | "sm";
   spacebar?: boolean;
@@ -166,70 +125,64 @@ export function PushToTalkButton({
     };
   });
 
-  const theme = THEMES[recording ? "recording" : mode];
+  const name: PttState = recording ? "recording" : mode;
+  const state = STATES[name];
   const large = size === "lg";
+  const showBars = large && name !== "idle";
+  const barHeight = 72;
 
   return (
-    <div className="flex flex-col items-center gap-2">
-      <div className={`relative grid aspect-square place-items-center ${large ? "w-48 lg:w-[min(300px,38vh)] lg:min-w-60" : "w-52"}`}>
-        <span aria-hidden className={`absolute inset-[18%] rounded-full blur-3xl transition-colors duration-300 ${theme.halo}`} />
-        <VoiceRing level={level} elapsedMs={elapsedMs} recording={recording} color={theme.bars} />
-        {recording && (
-          <>
-            <span aria-hidden className="awaz-ring absolute inset-[21%] rounded-full border-2 border-saffron/60" />
-            <span aria-hidden className="awaz-ring awaz-ring-delay absolute inset-[21%] rounded-full border-2 border-saffron/60" />
-          </>
-        )}
-        <button
-          type="button"
-          aria-label={label}
-          aria-pressed={recording}
-          disabled={blocked}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.currentTarget.setPointerCapture(e.pointerId);
-            press();
-          }}
-          onPointerUp={release}
-          onPointerCancel={release}
-          onLostPointerCapture={release}
-          onContextMenu={(e) => e.preventDefault()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.repeat) press();
-          }}
-          onKeyUp={(e) => {
-            if (e.key === "Enter") release();
-          }}
-          className={`relative grid h-[58%] w-[58%] touch-none select-none place-items-center rounded-full bg-gradient-to-b text-white ring-1 ring-inset ring-white/30 transition-[transform,box-shadow] duration-200 ease-out hover:scale-[1.03] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100 ${theme.face} ${theme.glow}`}
-          style={recording ? { transform: `scale(${1 + level * 0.08})` } : undefined}
-        >
-          {/* Glossy highlight */}
-          <span aria-hidden className="pointer-events-none absolute inset-0 rounded-full bg-[radial-gradient(120%_80%_at_50%_0%,rgb(255_255_255/0.4),transparent_55%)]" />
-          {busy ? (
-            <span className="h-[34%] w-[34%] animate-spin rounded-full border-[3px] border-white/30 border-t-white" />
-          ) : (
-            <svg aria-hidden viewBox="0 0 24 24" className="h-[40%] w-[40%] drop-shadow-md" fill="currentColor">
-              <path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z" />
-            </svg>
-          )}
-        </button>
+    <div className="flex flex-col items-center">
+      <div className="flex items-center justify-center gap-6 py-4 sm:gap-8">
+        {showBars && <Bars height={barHeight} level={recording ? level : undefined} className={state.bars} />}
+        <div className="relative grid place-items-center">
+          {recording && <span aria-hidden className="awaz-pulse absolute inset-0 rounded-full bg-record" />}
+          <button
+            type="button"
+            aria-label={label}
+            aria-pressed={recording}
+            disabled={blocked}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.currentTarget.setPointerCapture(e.pointerId);
+              press();
+            }}
+            onPointerUp={release}
+            onPointerCancel={release}
+            onLostPointerCapture={release}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.repeat) press();
+            }}
+            onKeyUp={(e) => {
+              if (e.key === "Enter") release();
+            }}
+            className={`relative grid touch-none select-none place-items-center rounded-full text-paper active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${state.face} ${state.ring} ${
+              large ? "h-40 w-40 lg:h-44 lg:w-44" : "h-28 w-28"
+            }`}
+          >
+            {busy ? (
+              <span className="h-12 w-12 animate-spin rounded-full border-4 border-paper/30 border-t-paper motion-reduce:animate-none" />
+            ) : (
+              <Icon name={state.icon} className={large ? "h-16 w-16" : "h-11 w-11"} />
+            )}
+          </button>
+        </div>
+        {showBars && <Bars height={barHeight} mirror level={recording ? level : undefined} className={state.bars} />}
       </div>
 
-      <p className={`text-center font-semibold tracking-tight ${large ? "text-lg" : "text-sm"}`}>
-        {recording ? (
-          <span className="text-amber-200">
-            Listening <span className="font-mono tabular-nums">{(elapsedMs / 1000).toFixed(1)}s</span>
-          </span>
-        ) : (
-          label
-        )}
+      <p className={`headline mt-1 text-center tabular-nums text-neel ${large ? "text-3xl" : "text-xl"}`}>
+        {recording ? `Listening ${(elapsedMs / 1000).toFixed(1)}s` : busy ? "Working…" : label}
       </p>
+      {name === "confirm" && <p className="text-center text-sm font-semibold text-muted">Tap the mic, say it, then tap again</p>}
       {spacebar && (
-        <p className="hidden items-center gap-1.5 text-xs text-mute sm:flex">
+        <p className="mt-1 hidden items-center gap-1.5 text-sm text-muted sm:flex">
           {recording ? (
             latched ? "Tap again to finish" : "Release when you finish"
           ) : (
-            <>Tap or hold · <span className="kbd">Space</span></>
+            <>
+              Tap or hold, or press <span className="kbd">Space</span>
+            </>
           )}
         </p>
       )}

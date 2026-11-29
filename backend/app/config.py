@@ -42,8 +42,18 @@ CONFIRM_THRESHOLD_CEILING = _float("CONFIRM_THRESHOLD_CEILING", 0.50)
 CONFIRM_MIN_LENGTH_RATIO = _float("CONFIRM_MIN_LENGTH_RATIO", 0.50)
 CONFIRM_MAX_LENGTH_RATIO = _float("CONFIRM_MAX_LENGTH_RATIO", 3.00)
 
+# Phrases in the place the user picked (Hospital, Shop, Home) get this much
+# off their distance when ranking, so a look-alike phrase from another place
+# is less likely to win or to block a match.
+CONTEXT_BONUS = _float("CONTEXT_BONUS", 0.03)
+
 MIN_PHRASES_TO_UNLOCK = 3
 TAKES_REQUIRED = 2
+# Learning from confirmed sentences: the two setup takes are always kept, and
+# learned recordings fill the remaining slots, replacing the oldest learned one.
+MAX_TAKES = max(TAKES_REQUIRED, int(_float("MAX_TAKES", 4)))
+# New sentences stop being learned once the phrasebook is this large.
+MAX_PHRASES = int(_float("MAX_PHRASES", 50))
 
 CONTEXTS = ("hospital", "shop", "home")
 CONFIRM_ID = "confirm"

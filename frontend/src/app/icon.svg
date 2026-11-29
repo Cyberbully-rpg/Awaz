@@ -1,12 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Awaz">
-  <defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#8167FF"/><stop offset=".55" stop-color="#6C4DFF"/><stop offset="1" stop-color="#3F24C9"/>
-  </linearGradient></defs>
-  <rect width="512" height="512" rx="128" fill="url(#a)"/>
-  <path d="M112 398 256 108l144 290" fill="none" stroke="#FFFFFF" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
-  <g stroke-width="32" stroke-linecap="round">
-    <path d="M211 340v34" stroke="#FFFFFF"/>
-    <path d="M256 270v128" stroke="#FFA621"/>
-    <path d="M301 340v34" stroke="#FFFFFF"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Awaz"><rect width="1024" height="1024" rx="232" fill="#07393C"/><g transform="translate(60.61 127.20) scale(7.4000)"><path fill="#FFF6EA" d="M9.4 33.9Q12.88 30.43 19.67 28.58Q25.79 26.91 32.04 27.19Q39.58 27.53 44.52 30.72Q51.5 35.21 51.5 43.5Q51.5 46.75 50.57 49.5H65.5V19.5H10Q7.31 19.5 5.4 17.6Q3.5 15.69 3.5 13Q3.5 10.31 5.4 8.4Q7.31 6.5 10 6.5H88V19.5H78.5V91Q78.5 93.69 76.6 95.6Q74.69 97.5 72 97.5Q69.31 97.5 67.4 95.6Q65.5 93.69 65.5 91V62.5H53.22Q55.5 66.9 55.5 72.5Q55.5 81.3 48.97 87.25Q43.47 92.26 35.02 93.61Q27.01 94.88 19.19 92.41Q10.6 89.69 5.06 83.23Q3.31 81.19 3.52 78.5Q3.73 75.82 5.77 74.06Q7.81 72.31 10.5 72.52Q13.18 72.73 14.94 74.77Q18.06 78.41 23.12 80.01Q28 81.56 32.98 80.77Q42.5 79.25 42.5 72.5Q42.5 68.01 38.82 65.48Q34.48 62.5 27 62.5Q24.31 62.5 22.4 60.6Q20.5 58.69 20.5 56Q20.5 53.31 22.4 51.4Q24.31 49.5 27 49.5Q38.5 49.5 38.5 43.5Q38.5 40.5 31.46 40.18Q27.24 39.99 23.08 41.12Q19.63 42.06 18.6 43.1Q16.69 45 14 45Q11.31 45 9.4 43.1Q7.5 41.19 7.5 38.5Q7.5 35.81 9.4 33.9Z"/><path fill="#EE5E38" d="M88 19.5V6.5H112Q114.69 6.5 116.6 8.4Q118.5 10.31 118.5 13Q118.5 15.69 116.6 17.6Q114.69 19.5 112 19.5H109.5V91Q109.5 93.69 107.6 95.6Q105.69 97.5 103 97.5Q100.31 97.5 98.4 95.6Q96.5 93.69 96.5 91V19.5Z"/></g></svg>

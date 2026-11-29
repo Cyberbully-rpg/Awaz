@@ -1,204 +1,100 @@
 @import "tailwindcss";
 
-/* Awaz brand tokens. Source of truth: brand/design-system/project/tokens.json */
+/* Awaz brand tokens, from the Awaz brand kit (tokens.json and BRAND.md). */
 @theme {
   --font-sans: "Inter Variable", "Noto Sans Devanagari Variable", "Nirmala UI", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Anek Latin Variable", "Anek Devanagari Variable", "Nirmala UI", sans-serif;
   --font-hindi: "Noto Sans Devanagari Variable", "Nirmala UI", "Mangal", sans-serif;
 
-  --color-ink-950: #07080c;
-  --color-ink-900: #0c0e14;
-  --color-ink-850: #11141c;
-  --color-ink-800: #161a24;
-  --color-ink-700: #222736;
-  --color-line: rgb(255 255 255 / 0.08);
-  --color-line-strong: rgb(255 255 255 / 0.14);
-  --color-mute: #8b93a7;
-  --color-soft: #c4c9d6;
-  --color-paper: #f7f5ff;
-  --color-saffron: #ffa621;
+  --color-neel: #07393c;
+  --color-mor: #0b7f75;
+  --color-jal: #8ed9cd;
+  --color-kesar: #ee5e38;
+  --color-kesar-ink: #b23a1b;
+  --color-malai: #fff6ea;
+  --color-malai-deep: #f4e6d3;
+  --color-paper: #ffffff;
+  --color-ink: #10292a;
+  --color-muted: #4a6263;
+  --color-record: #c4222f;
+  --color-confirm: #217a37;
+  --color-hospital: #e1eff8;
+  --color-shop: #fce9cf;
+  --color-home: #e0f1e2;
 
-  /* Indigo and violet utilities both resolve to the brand violet. */
-  --color-indigo-100: #e7e2ff;
-  --color-indigo-200: #cfc6ff;
-  --color-indigo-300: #a593ff;
-  --color-indigo-400: #8167ff;
-  --color-indigo-500: #6c4dff;
-  --color-indigo-600: #3f24c9;
-  --color-violet-200: #cfc6ff;
-  --color-violet-300: #a593ff;
-  --color-violet-400: #8167ff;
-  --color-violet-500: #6c4dff;
-  --color-violet-600: #3f24c9;
+  --shadow-card: 0 8px 28px rgb(7 57 60 / 0.1);
 }
 
 @layer base {
   html {
-    color-scheme: dark;
-    background: var(--color-ink-950);
+    color-scheme: light;
+    background: var(--color-malai);
   }
   body {
-    color: #eef0f5;
-    font-feature-settings: "cv11", "ss01";
+    color: var(--color-ink);
   }
-  :lang(hi) {
+  /* Devanagari only: Hindi written in English letters (hi-Latn) keeps the interface face. */
+  [lang="hi"] {
     font-family: var(--font-hindi);
   }
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgb(255 255 255 / 0.14) transparent;
+  button:not(:disabled),
+  label {
+    cursor: pointer;
   }
   ::selection {
-    background: rgb(108 77 255 / 0.45);
+    background: var(--color-jal);
   }
   :focus-visible {
-    outline: 2px solid var(--color-indigo-300);
+    outline: 3px solid var(--color-mor);
     outline-offset: 3px;
   }
 }
 
-@utility surface {
-  @apply rounded-[28px] border border-line bg-ink-900/60 shadow-[0_1px_0_0_rgb(255_255_255/0.06)_inset,0_40px_100px_-50px_rgb(0_0_0/0.9)] backdrop-blur-2xl;
+/* Brand headlines use Anek, in Hindi as well. */
+@utility headline {
+  font-family: var(--font-display);
+  font-weight: 700;
+  &:lang(hi),
+  & [lang="hi"] {
+    font-family: var(--font-display);
+  }
+}
+
+@utility card {
+  @apply rounded-[20px] bg-paper shadow-card;
 }
 @utility btn-primary {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-indigo-400 to-indigo-500 px-5 text-[15px] font-semibold tracking-tight text-white shadow-[0_1px_0_0_rgb(255_255_255/0.25)_inset,0_14px_34px_-14px_rgb(108_77_255/1)] transition duration-200 hover:brightness-110 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
+  @apply inline-flex min-h-14 items-center justify-center gap-2 rounded-full border-2 border-neel bg-neel px-6 text-base font-semibold text-malai disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-confirm {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 text-[15px] font-semibold tracking-tight text-emerald-950 shadow-[0_10px_30px_-12px_rgb(16_185_129/0.9)] transition duration-200 hover:bg-emerald-400 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
+  @apply inline-flex min-h-14 items-center justify-center gap-2 rounded-full border-2 border-confirm bg-confirm px-6 text-base font-semibold text-paper disabled:cursor-not-allowed disabled:opacity-50;
 }
-@utility btn-secondary {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-line-strong bg-white/[0.04] px-5 text-[15px] font-semibold tracking-tight text-soft transition duration-200 hover:border-white/25 hover:bg-white/[0.08] hover:text-white active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
+@utility btn-outline {
+  @apply inline-flex min-h-14 items-center justify-center gap-2 rounded-full border-2 border-neel px-5 text-base font-semibold text-neel disabled:cursor-not-allowed disabled:opacity-50;
 }
-@utility btn-ghost {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-semibold tracking-tight text-mute transition duration-200 hover:bg-white/[0.06] hover:text-white active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
-}
-@utility btn-ai {
-  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-violet-400/30 bg-violet-500/10 px-5 text-[15px] font-semibold tracking-tight text-violet-200 transition duration-200 hover:bg-violet-500/20 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
-}
-@utility chip {
-  @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-soft;
+@utility tag {
+  @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold;
 }
 @utility kbd {
-  @apply inline-flex min-w-7 items-center justify-center rounded-md border border-line-strong border-b-2 bg-white/[0.05] px-1.5 py-0.5 font-sans text-[11px] font-semibold text-soft;
-}
-@utility eyebrow {
-  @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-mute;
-}
-@utility text-brand {
-  background: linear-gradient(100deg, #a593ff 0%, #8167ff 40%, #ffa621 100%);
-  background-clip: text;
-  color: transparent;
+  @apply inline-flex items-center rounded-md border border-neel/30 bg-paper px-1.5 text-xs font-semibold;
 }
 
-/* Backdrop: two slow lights over a faint dot grid. */
-.awaz-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-}
-.awaz-backdrop::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgb(255 255 255 / 0.09) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(80% 70% at 50% 30%, #000, transparent);
-}
-.awaz-backdrop > span {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(110px);
-  animation: awaz-drift 16s ease-in-out infinite alternate;
-}
-.awaz-backdrop > span:nth-child(1) {
-  width: 52vw;
-  height: 52vw;
-  right: -12vw;
-  top: -22vw;
-  background: rgb(108 77 255 / 0.34);
-}
-.awaz-backdrop > span:nth-child(2) {
-  width: 34vw;
-  height: 34vw;
-  left: -12vw;
-  bottom: -18vw;
-  background: rgb(255 166 33 / 0.13);
-  animation-delay: -8s;
-}
-@keyframes awaz-drift {
-  to {
-    transform: translate3d(-4vw, 3vw, 0) scale(1.12);
-  }
-}
-
-/* Mic rings while recording. */
-@keyframes awaz-ring {
-  0% {
-    transform: scale(1);
-    opacity: 0.55;
-  }
-  100% {
-    transform: scale(1.6);
-    opacity: 0;
-  }
-}
-.awaz-ring {
-  animation: awaz-ring 1.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
-}
-.awaz-ring-delay {
-  animation-delay: 0.8s;
-}
-
-/* Idle shimmer around the microphone. */
-@keyframes awaz-tick {
-  0%,
-  100% {
-    opacity: 0.18;
-  }
-  50% {
-    opacity: 0.85;
-  }
-}
-.awaz-tick {
-  animation: awaz-tick 2.8s ease-in-out infinite;
-}
-
-/* Equaliser shown while a sentence is spoken. */
-@keyframes awaz-wave {
-  0%,
-  100% {
-    transform: scaleY(0.35);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-}
-.awaz-wave > span {
-  animation: awaz-wave 0.9s ease-in-out infinite;
-  transform-origin: center;
-}
-
-@keyframes awaz-rise {
+/* Pulsing ring while recording. */
+@keyframes awaz-pulse {
   from {
-    opacity: 0;
-    transform: translateY(14px);
+    transform: scale(1);
+    opacity: 0.45;
   }
   to {
-    opacity: 1;
-    transform: none;
+    transform: scale(1.45);
+    opacity: 0;
   }
 }
-.awaz-rise {
-  animation: awaz-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+.awaz-pulse {
+  animation: awaz-pulse 1.4s ease-out infinite;
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .awaz-backdrop > span,
-  .awaz-ring,
-  .awaz-tick,
-  .awaz-wave > span,
-  .awaz-rise {
+  .awaz-pulse {
     animation: none;
   }
 }

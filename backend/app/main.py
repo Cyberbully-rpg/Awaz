@@ -126,6 +126,52 @@ def delete_takes(phrase_id: str):
     return {"ok": True, "phrase_id": phrase_id, "takes_count": 0}
 
 
+@app.post("/api/learn")
+def learn(
+    audio: UploadFile = File(...),
+    context: str = Form("hospital"),
+    phrase_id: str = Form(""),
+    hindi: str = Form(""),
+    hinglish: str = Form(""),
+):
+    """Keep the recording of a sentence the user just confirmed.
+
+    With `phrase_id` it improves that saved phrase. Otherwise `hindi` is a new
+    sentence (from live captions or AI) and is saved, so it matches offline next time.
+    """
+    if context not in config.CONTEXTS:
+        raise HTTPException(400, "Unknown context")
+    phrase_id, hindi = phrase_id.strip(), hindi.strip()[:200]
+    if not phrase_id and not hindi:
+        raise HTTPException(400, "Send phrase_id or hindi")
+    y = _read_audio(audio)
+    try:
+        return storage.learn(phrase_id or None, hindi, hinglish.strip()[:200], context, y, dsp.extract_features(y))
+    except storage.PhrasebookFull as exc:
+        raise HTTPException(409, f"My voice is full ({config.MAX_PHRASES} phrases). Remove some to learn new ones.") from exc
+    except KeyError as exc:
+        raise HTTPException(404, "Unknown phrase") from exc
+
+
+@app.delete("/api/phrases/{phrase_id}/takes/{take}")
+def delete_take(phrase_id: str, take: int):
+    try:
+        return {"ok": True, "phrase_id": phrase_id, "takes_count": storage.delete_take(phrase_id, take)}
+    except KeyError as exc:
+        raise HTTPException(404, "Unknown recording") from exc
+
+
+@app.delete("/api/phrases/{phrase_id}")
+def delete_phrase(phrase_id: str):
+    if not storage.is_custom(phrase_id):
+        raise HTTPException(400, "Built-in phrases can be reset but not removed")
+    try:
+        storage.delete_phrase(phrase_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Unknown phrase") from exc
+    return {"ok": True, "phrase_id": phrase_id}
+
+
 def _flag(value: str) -> bool:
     return value.strip().lower() == "true"
 
@@ -184,7 +230,7 @@ def interpret(
         raise HTTPException(400, "Unknown context")
     y = _read_audio(audio)
     sample_voice = _flag(use_demo)
-    result = matcher.match_phrases(dsp.extract_features(y), _templates(sample_voice))
+    result = matcher.match_phrases(dsp.extract_features(y), _templates(sample_voice), context)
     local = [
         {"phrase_id": c.phrase_id, "hindi": c.hindi, "hinglish": c.hinglish}
         for c in result.candidates[:3]

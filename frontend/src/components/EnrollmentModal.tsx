@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Context, type Phrase } from "@/lib/api";
+import { inEnglish } from "@/lib/romanize";
 import { RECORDER_MESSAGES, useWavRecorder } from "@/hooks/useWavRecorder";
+import { Bars } from "./Bars";
+import { Icon } from "./Icon";
 import { PushToTalkButton } from "./PushToTalkButton";
 
 const MIN_PHRASES = 3;
@@ -10,7 +13,7 @@ const CONTEXT_LABELS: Record<Context, string> = { hospital: "Hospital", shop: "S
 const DEVANAGARI = /[ऀ-ॿ]/;
 
 // Phrases are shown in English letters. `hindi` is what gets spoken aloud.
-const labelOf = (p: Phrase) => (p.is_confirm ? "Haan" : p.hinglish || p.hindi);
+const labelOf = (p: Phrase) => (p.is_confirm ? "Haan" : inEnglish(p));
 
 function nextIncomplete(phrases: Phrase[], afterId?: string): Phrase | undefined {
   const incomplete = phrases.filter((p) => p.takes_count < 2);
@@ -24,11 +27,16 @@ export function EnrollmentModal({
   canClose,
   onClose,
   onChanged,
+  learnOn,
+  onLearnChange,
 }: {
   open: boolean;
   canClose: boolean;
   onClose: () => void;
   onChanged: () => void;
+  /** Whether confirmed sentences are saved as recordings. */
+  learnOn: boolean;
+  onLearnChange: (on: boolean) => void;
 }) {
   const [phrases, setPhrases] = useState<Phrase[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -114,7 +122,7 @@ export function EnrollmentModal({
 
   const addPhrase = async () => {
     try {
-      const created = await api.savePhrase({ hindi: "नया वाक्य", hinglish: "Naya vakya", context: "home" });
+      const created = await api.savePhrase({ hindi: "नया वाक्य", hinglish: "New phrase", context: "home" });
       await load(created.id);
     } catch (e) {
       setMessage({ text: (e as Error).message, tone: "error" });
@@ -127,95 +135,77 @@ export function EnrollmentModal({
     onChanged();
   };
 
+  // Phrases the user added or Awaz learned can be removed; built-in ones only reset.
+  const remove = async (phrase: Phrase) => {
+    if (!window.confirm(`Remove “${labelOf(phrase)}” and its recordings?`)) return;
+    try {
+      await api.deletePhrase(phrase.id);
+      await load();
+      onChanged();
+    } catch (e) {
+      setMessage({ text: (e as Error).message, tone: "error" });
+    }
+  };
+
   const takeLabel = active
     ? active.takes_count >= 2
-      ? "Hold to re-record"
+      ? "Record again"
       : `Say it · take ${active.takes_count + 1} of 2`
     : "";
   const steps = MIN_PHRASES + 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-ink-950/80 backdrop-blur-md sm:items-center sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-neel/70 sm:items-center sm:p-6">
       <div
         ref={dialog}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="enroll-title"
-        className="awaz-rise flex max-h-full w-full max-w-5xl flex-col overflow-hidden border-line bg-ink-900 shadow-[0_40px_120px_-30px_rgb(0_0_0/0.9)] outline-none sm:rounded-[28px] sm:border"
+        className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden bg-malai shadow-card outline-none sm:rounded-[32px]"
       >
-        <header className="border-b border-line px-6 pb-5 pt-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="eyebrow">Voice setup</p>
-              <h2 id="enroll-title" className="mt-1 text-2xl font-semibold tracking-tight">
-                Teach Awaz your voice
-              </h2>
-              <p className="mt-1 text-sm text-mute">
-                Say <span className="text-soft">“Haan”</span> and at least three phrases in Hindi, twice each. About 25
-                seconds.
-              </p>
-            </div>
+        <header className="flex flex-wrap items-center justify-between gap-4 bg-neel px-6 py-4 text-malai">
+          <div>
+            <h2 id="enroll-title" className="headline text-3xl leading-tight">
+              My voice <span className="text-xl text-jal">Teach Awaz your voice</span>
+            </h2>
+            <p className="mt-1 text-sm">Say “Haan” and at least three phrases in Hindi, twice each.</p>
+          </div>
+          <div className="flex items-center gap-4">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <Bars height={28} lit={Math.min(3, progress)} />
+              {progress} of {steps} done
+            </p>
             <button
               type="button"
               onClick={onClose}
               disabled={!canClose && !ready}
-              className={ready ? "btn-primary shrink-0" : "btn-secondary shrink-0"}
+              className="inline-flex min-h-14 items-center gap-2 rounded-full bg-malai px-6 font-semibold text-neel disabled:opacity-50"
             >
-              {ready ? "Start speaking →" : canClose ? "Close" : `${progress} of ${steps} done`}
+              <Icon name={ready ? "speak" : "cancel"} />
+              {ready ? "Start speaking" : "Close"}
             </button>
-          </div>
-          <div className="mt-5 grid grid-cols-4 gap-1.5" aria-label={`Setup progress: ${progress} of ${steps}`}>
-            {Array.from({ length: steps }, (_, i) => (
-              <span
-                key={i}
-                className={`h-1.5 rounded-full transition-colors duration-500 ${
-                  i < progress ? "bg-gradient-to-r from-indigo-400 to-saffron" : "bg-white/10"
-                }`}
-              />
-            ))}
           </div>
         </header>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[1fr_340px] md:overflow-hidden">
-          <ul className="space-y-1.5 p-4 md:overflow-y-auto md:p-5">
-            {phrases.map((p, index) => {
+          <ul className="space-y-2 p-4 md:overflow-y-auto">
+            {phrases.map((p) => {
               const selected = p.id === activeId;
               const done = p.takes_count >= 2;
               return (
                 <li key={p.id}>
                   <div
                     onClick={() => setActiveId(p.id)}
-                    className={`group flex cursor-pointer items-center gap-4 rounded-2xl border px-4 py-2 transition duration-200 ${
-                      selected
-                        ? "border-indigo-400/50 bg-indigo-500/[0.08] shadow-[0_0_0_4px_rgb(99_102_241/0.08)]"
-                        : "border-transparent hover:border-line hover:bg-white/[0.03]"
+                    className={`flex cursor-pointer items-center gap-3 rounded-[20px] border-2 bg-paper px-4 py-2 ${
+                      selected ? "border-neel" : "border-transparent"
                     }`}
                   >
-                    <span
-                      className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-semibold transition ${
-                        done
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : selected
-                            ? "bg-indigo-500/20 text-indigo-200"
-                            : "bg-white/[0.05] text-mute"
-                      }`}
-                    >
-                      {done ? (
-                        <svg aria-label="Recorded" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-                          <path d="m5 12 5 5 9-10" />
-                        </svg>
-                      ) : p.is_confirm ? (
-                        "★"
-                      ) : (
-                        index
-                      )}
-                    </span>
                     <div className="min-w-0 flex-1">
                       {p.is_confirm ? (
-                        <p className="flex items-baseline gap-2">
-                          <span className="text-xl font-semibold">Haan</span>
-                          <span className="text-xs text-mute">Your confirm word · required</span>
+                        <p className="flex min-h-10 items-baseline gap-2">
+                          <span className="text-xl font-bold">Haan</span>
+                          <span className="text-sm text-muted">Your confirm word, required</span>
                         </p>
                       ) : (
                         <input
@@ -226,20 +216,15 @@ export function EnrollmentModal({
                           onChange={(e) => setDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
                           onBlur={(e) => saveText(p, e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                          className="w-full truncate rounded-md bg-transparent text-lg text-white outline-none focus:bg-white/[0.04]"
+                          className="w-full truncate rounded-xl bg-transparent text-lg"
                         />
                       )}
-                      {!p.is_confirm && (
-                        <p className="mt-0.5 text-xs text-mute">
-                          {CONTEXT_LABELS[p.context]}
-                        </p>
-                      )}
+                      {!p.is_confirm && <p className="text-sm text-muted">{CONTEXT_LABELS[p.context]}</p>}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1" aria-label={`${p.takes_count} of 2 takes`}>
-                      {[0, 1].map((i) => (
-                        <span key={i} className={`h-1.5 w-4 rounded-full ${i < p.takes_count ? "bg-emerald-400" : "bg-white/10"}`} />
-                      ))}
-                    </div>
+                    <span className={`tag shrink-0 tabular-nums ${done ? "bg-home text-confirm" : "bg-malai text-muted"}`}>
+                      {done && <Icon name="confirm" className="h-4 w-4" />}
+                      {done ? (p.takes_count > 2 ? `Recorded · ${p.takes_count} clips` : "Recorded") : `${p.takes_count} of 2`}
+                    </span>
                     {p.takes_count > 0 && (
                       <button
                         type="button"
@@ -247,9 +232,21 @@ export function EnrollmentModal({
                           e.stopPropagation();
                           reset(p);
                         }}
-                        className="shrink-0 rounded-lg px-2 py-1 text-xs text-mute opacity-0 transition hover:bg-white/10 hover:text-white focus:opacity-100 group-hover:opacity-100"
+                        className="min-h-14 shrink-0 px-2 text-sm font-semibold text-mor underline underline-offset-4"
                       >
                         Reset
+                      </button>
+                    )}
+                    {p.id.startsWith("c") && !p.is_confirm && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          remove(p);
+                        }}
+                        className="min-h-14 shrink-0 px-2 text-sm font-semibold text-kesar-ink underline underline-offset-4"
+                      >
+                        Remove
                       </button>
                     )}
                   </div>
@@ -257,25 +254,36 @@ export function EnrollmentModal({
               );
             })}
             <li>
-              <button
-                type="button"
-                onClick={addPhrase}
-                className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong px-3 py-3.5 text-sm text-mute transition hover:border-white/30 hover:text-white"
-              >
-                <span className="text-base">+</span> Add your own phrase
+              <button type="button" onClick={addPhrase} className="btn-outline w-full">
+                <Icon name="save" />
+                Add your own phrase
               </button>
+            </li>
+            <li>
+              <label className="flex min-h-14 items-start gap-3 rounded-[20px] bg-paper px-4 py-3">
+                <input
+                  id="learn"
+                  type="checkbox"
+                  checked={learnOn}
+                  onChange={(e) => onLearnChange(e.target.checked)}
+                  className="mt-1 h-5 w-5 shrink-0 accent-neel"
+                />
+                <span>
+                  <span className="block font-semibold">Learn from sentences I confirm</span>
+                  <span className="block text-sm text-muted">
+                    Keeps the recording on this machine, so the sentence matches offline next time. You can undo each one.
+                  </span>
+                </span>
+              </label>
             </li>
           </ul>
 
-          <aside className="sticky bottom-0 flex flex-col items-center justify-center gap-4 border-t border-line bg-ink-850 bg-[radial-gradient(90%_60%_at_50%_70%,rgb(108_77_255/0.2),transparent)] px-6 py-5 md:static md:overflow-y-auto md:border-l md:border-t-0">
+          <aside className="sticky bottom-0 flex flex-col items-center justify-center gap-2 border-t-2 border-malai-deep bg-paper px-6 py-5 md:static md:overflow-y-auto md:border-l-2 md:border-t-0">
             {active ? (
               <>
                 <div className="text-center">
-                  <p className="eyebrow">Now recording</p>
-                  <p
-                    lang={active.hinglish ? "hi-Latn" : "hi"}
-                    className="mt-3 text-3xl font-bold leading-snug tracking-tight"
-                  >
+                  <p className="text-sm font-semibold text-muted">Now recording</p>
+                  <p lang={active.hinglish ? "hi-Latn" : "hi"} className="mt-1 text-2xl font-bold leading-snug text-neel">
                     {labelOf(active)}
                   </p>
                 </div>
@@ -292,12 +300,12 @@ export function EnrollmentModal({
                 />
               </>
             ) : (
-              <p className="text-mute">Select a phrase to record.</p>
+              <p className="text-muted">Select a phrase to record.</p>
             )}
             <p
               role="status"
-              className={`min-h-5 text-center text-sm ${
-                recorder.error || message?.tone === "error" ? "text-amber-200" : "text-emerald-300"
+              className={`min-h-5 text-center text-sm font-semibold ${
+                recorder.error || message?.tone === "error" ? "text-kesar-ink" : "text-confirm"
               }`}
             >
               {recorder.error ? RECORDER_MESSAGES[recorder.error] : message?.text}

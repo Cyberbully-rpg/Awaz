@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiKeyBanner } from "@/components/ApiKeyBanner";
+import { Bars } from "@/components/Bars";
+import { Icon } from "@/components/Icon";
+import { LegalDialog, type LegalPage } from "@/components/LegalDialog";
 import { Logo } from "@/components/Logo";
 import { EnrollmentModal } from "@/components/EnrollmentModal";
 import { OutputCard, type OutputStatus } from "@/components/OutputCard";
@@ -10,19 +13,16 @@ import { PushToTalkButton } from "@/components/PushToTalkButton";
 import { useHindiTTS } from "@/hooks/useHindiTTS";
 import { useLiveCaptions } from "@/hooks/useLiveCaptions";
 import { RECORDER_MESSAGES, useWavRecorder } from "@/hooks/useWavRecorder";
-import { api, type Context, type Health, type InterpretResult, type Phrase, type Sample } from "@/lib/api";
+import { inEnglish, romanize } from "@/lib/romanize";
+import { api, type Candidate, type Context, type Health, type InterpretResult, type Learning, type Phrase, type Sample } from "@/lib/api";
 
-const CONTEXTS: { id: Context; label: string; icon: string }[] = [
-  { id: "hospital", label: "Hospital", icon: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6V3Z" },
-  { id: "shop", label: "Shop", icon: "M5 8h14l-1.2 12H6.2L5 8Zm4 0V6a3 3 0 0 1 6 0v2" },
-  { id: "home", label: "Home", icon: "M4 11 12 4l8 7v9h-5v-6H9v6H4v-9Z" },
+const CONTEXTS: { id: Context; label: string; tint: string }[] = [
+  { id: "hospital", label: "Hospital", tint: "bg-hospital" },
+  { id: "shop", label: "Shop", tint: "bg-shop" },
+  { id: "home", label: "Home", tint: "bg-home" },
 ];
 
-const STEPS = [
-  { title: "Speak", detail: "Tap the mic and say it your way" },
-  { title: "Say “Haan”", detail: "Check, then confirm by voice" },
-  { title: "Be heard", detail: "Loud, clear Hindi" },
-];
+const STEPS = ["Speak", "Say “Haan”", "Be heard"];
 
 const CONFIRM_FAILURES: Record<string, string> = {
   length: "That didn't sound like your “Haan”. Say just “Haan” and try again, or tap Confirm.",
@@ -32,6 +32,7 @@ const CONFIRM_FAILURES: Record<string, string> = {
 };
 
 const CAPTIONS_KEY = "awaz-captions";
+const LEARN_KEY = "awaz-learn";
 
 /** Plays a clip and resolves when it ends, or at once if the browser refuses. */
 function playClip(clip: Blob): Promise<void> {
@@ -64,6 +65,7 @@ export default function Home() {
   const [offline, setOffline] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
+  const [legal, setLegal] = useState<LegalPage | null>(null);
   const [context, setContext] = useState<Context>("hospital");
   const [result, setResult] = useState<InterpretResult | null>(null);
   const [sample, setSample] = useState(false);
@@ -76,7 +78,10 @@ export default function Home() {
   const [decoding, setDecoding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [learning, setLearning] = useState<Learning | null>(null);
+  const [learnOn, setLearnOn] = useState(true);
+  // Ignores a learning reply that arrives after the user has moved on.
+  const learnToken = useRef(0);
   const [captionsOn, setCaptionsOn] = useState(true);
   const lastClip = useRef<Blob | null>(null);
   const recorder = useWavRecorder();
@@ -99,6 +104,7 @@ export default function Home() {
     api.samples().then(setSamples).catch(() => setSamples([]));
     try {
       setCaptionsOn(localStorage.getItem(CAPTIONS_KEY) !== "off");
+      setLearnOn(localStorage.getItem(LEARN_KEY) !== "off");
     } catch {
       // Storage can be blocked; captions simply stay on.
     }
@@ -118,6 +124,15 @@ export default function Home() {
     }
   };
 
+  const toggleLearn = (on: boolean) => {
+    setLearnOn(on);
+    try {
+      localStorage.setItem(LEARN_KEY, on ? "on" : "off");
+    } catch {
+      // Not saved; the choice still applies to this visit.
+    }
+  };
+
   const ready = health?.ready ?? false;
   const voiceConfirm = health?.confirm_enrolled ?? false;
   const candidate = result?.candidates[selected];
@@ -127,7 +142,7 @@ export default function Home() {
   const step = !candidate ? 0 : awaitingConfirm ? 1 : 2;
   const learned = phrases.filter((p) => !p.is_confirm && p.takes_count >= 2);
   // Phrases for the chosen place come first.
-  const suggestions = [...learned].sort((a, b) => Number(b.context === context) - Number(a.context === context)).slice(0, 4);
+  const suggestions = [...learned].sort((a, b) => Number(b.context === context) - Number(a.context === context)).slice(0, 3);
   const locked = busy || playing !== null;
 
   const showResult = (r: InterpretResult, ms: number) => {
@@ -136,7 +151,8 @@ export default function Home() {
     setSelected(0);
     setStatus("choosing");
     setConfirmMessage(null);
-    setSaveState("idle");
+    setLearning(null);
+    learnToken.current += 1;
   };
 
   const speak = (text: string) => {
@@ -145,8 +161,47 @@ export default function Home() {
     setConfirmMessage(null);
   };
 
-  const applyVerdict = (verdict: Awaited<ReturnType<typeof api.confirm>>, text: string) => {
-    if (verdict.confirmed) speak(text);
+  /**
+   * Keeps the recording of a sentence the user just confirmed, so it matches
+   * offline next time: an extra recording for a saved phrase, or a new phrase.
+   */
+  const learnFrom = async (chosen: Candidate) => {
+    const clip = lastClip.current;
+    if (!learnOn || sample || !clip) return;
+    const token = learnToken.current;
+    setLearning({ state: "saving" });
+    try {
+      const target = chosen.phrase_id
+        ? { phraseId: chosen.phrase_id }
+        : { hindi: chosen.hindi, hinglish: chosen.hinglish || romanize(chosen.hindi) };
+      const learned = await api.learn(clip, context, target);
+      if (token === learnToken.current) setLearning({ state: "saved", result: learned, label: inEnglish(chosen) });
+      refresh();
+    } catch (e) {
+      if (token === learnToken.current) setLearning({ state: "error", message: (e as Error).message });
+    }
+  };
+
+  const undoLearn = async () => {
+    if (learning?.state !== "saved") return;
+    const { phrase_id, take, created } = learning.result;
+    try {
+      await (created ? api.deletePhrase(phrase_id) : api.deleteTake(phrase_id, take));
+      setLearning({ state: "undone" });
+      refresh();
+    } catch (e) {
+      setLearning({ state: "error", message: (e as Error).message });
+    }
+  };
+
+  /** The user confirmed this sentence: say it, then learn from it. */
+  const confirmAndSpeak = (chosen: Candidate) => {
+    speak(chosen.hindi);
+    void learnFrom(chosen);
+  };
+
+  const applyVerdict = (verdict: Awaited<ReturnType<typeof api.confirm>>, chosen: Candidate) => {
+    if (verdict.confirmed) confirmAndSpeak(chosen);
     else {
       setStatus("choosing");
       setConfirmMessage(CONFIRM_FAILURES[verdict.reason ?? "distance"]);
@@ -168,7 +223,7 @@ export default function Home() {
     try {
       if (micConfirms && candidate) {
         setStatus("checking");
-        applyVerdict(await api.confirm(blob), candidate.hindi);
+        applyVerdict(await api.confirm(blob), candidate);
       } else {
         lastClip.current = blob;
         const started = performance.now();
@@ -217,7 +272,7 @@ export default function Home() {
       const clip = await api.sampleAudio("haan");
       await playClip(clip);
       setStatus("checking");
-      applyVerdict(await api.confirm(clip, true), candidate.hindi);
+      applyVerdict(await api.confirm(clip, true), candidate);
     } catch (e) {
       setStatus("choosing");
       setError((e as Error).message);
@@ -240,20 +295,6 @@ export default function Home() {
     }
   };
 
-  const saveToPhrasebook = async () => {
-    if (!candidate || !lastClip.current || sample) return;
-    setSaveState("saving");
-    try {
-      const phrase = await api.savePhrase({ hindi: candidate.hindi, hinglish: candidate.hinglish, context });
-      // The clip just spoken becomes the first take, so it matches offline right away.
-      await api.enroll(phrase.id, 1, lastClip.current);
-      setSaveState("saved");
-      refresh();
-    } catch {
-      setSaveState("error");
-    }
-  };
-
   const reset = () => {
     tts.stop();
     setResult(null);
@@ -262,65 +303,36 @@ export default function Home() {
   };
 
   const closePresenter = useCallback(() => setPresenting(false), []);
+  const closeLegal = useCallback(() => setLegal(null), []);
 
-  const pttLabel = micConfirms ? "Say “Haan”" : "Tap and speak";
+  const micMode = status === "spoken" && tts.speaking ? "speaking" : micConfirms ? "confirm" : "idle";
+  const pttLabel = { confirm: "Say “Haan”", speaking: "Speaking", idle: "Tap to speak" }[micMode];
 
   return (
     <>
-      <div aria-hidden className="awaz-backdrop">
-        <span />
-        <span />
-      </div>
-
-      <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-5 pb-80 pt-4 lg:max-w-7xl lg:px-10 lg:pb-5">
-        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col px-5 pb-6 pt-4 lg:max-w-6xl lg:px-8">
+        <header className="flex items-center justify-between gap-3">
           <Logo />
-          <div className="order-last w-full lg:order-none lg:w-auto">
-            <ApiKeyBanner health={health} offline={offline} hasHindiVoice={tts.hasHindiVoice} />
-          </div>
-          <button type="button" onClick={() => setSetupOpen(true)} className="btn-secondary min-h-11 shrink-0 whitespace-nowrap px-4">
-            <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />
-            </svg>
-            My voice
-            {learned.length > 0 && (
-              <span className="rounded-full bg-indigo-500/30 px-2 py-0.5 text-xs tabular-nums text-indigo-100">{learned.length}</span>
-            )}
+          <button type="button" onClick={() => setSetupOpen(true)} className="btn-outline shrink-0 whitespace-nowrap">
+            <Icon name="my-voice" />
+            <span className="sr-only sm:not-sr-only">My voice</span>
+            {learned.length > 0 && <span className="rounded-full bg-neel px-2 py-0.5 text-xs tabular-nums text-malai">{learned.length}</span>}
           </button>
         </header>
 
-        <div className="grid flex-1 content-center gap-6 py-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-center lg:gap-10">
-          <div className="flex min-w-0 flex-col gap-4">
-            {/* The place only affects the next sentence, so it steps aside while one is reviewed. */}
-            <nav hidden={Boolean(result)} aria-label="Where are you?" className="flex w-full gap-1 [&[hidden]]:hidden rounded-full border border-line bg-ink-900/70 p-1 backdrop-blur sm:w-fit">
-              {CONTEXTS.map((c) => {
-                const active = context === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setContext(c.id)}
-                    className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold transition duration-200 sm:flex-none ${
-                      active ? "bg-white text-ink-950 shadow-[0_8px_24px_-10px_rgb(255_255_255/0.6)]" : "text-soft hover:bg-white/[0.06] hover:text-white"
-                    }`}
-                  >
-                    <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d={c.icon} />
-                    </svg>
-                    {c.label}
-                  </button>
-                );
-              })}
-            </nav>
+        <div className="mt-3">
+          <ApiKeyBanner health={health} offline={offline} hasHindiVoice={tts.hasHindiVoice} />
+        </div>
 
+        <div className="grid flex-1 content-center gap-5 py-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-center lg:gap-10">
+          <div className={`flex min-w-0 flex-col gap-4 lg:order-1 ${result ? "order-1" : "order-2"}`}>
             {recorder.recording && !micConfirms ? (
-              <section aria-live="polite" className="surface min-h-56 border-saffron/30 p-7">
-                <p className="eyebrow text-saffron">Listening</p>
-                <p lang="hi" className="mt-4 text-3xl font-bold leading-snug sm:text-4xl">
-                  {captions.text || <span className="text-mute">…</span>}
+              <section aria-live="polite" className="card min-h-60 p-6">
+                <p className="tag bg-malai text-record">Listening</p>
+                <p className="mt-4 text-[2.25rem] font-bold leading-[1.3]">
+                  {captions.text ? romanize(captions.text) : <span className="text-muted">…</span>}
                 </p>
-                <p className="mt-5 text-sm text-mute">
+                <p className="mt-4 text-sm text-muted">
                   {!captionsOn
                     ? "Live captions are off. Your saved phrases are matched when you finish."
                     : !captions.supported
@@ -342,14 +354,13 @@ export default function Home() {
                 speaking={tts.speaking}
                 // The timing belongs to the whole request, so show it only for the first choice.
                 elapsedMs={selected === 0 && !result.candidates[0]?.from_transcript ? elapsed : null}
-                confirmMessage={confirmMessage}
-                onConfirm={() => candidate && speak(candidate.hindi)}
+                onConfirm={() => candidate && confirmAndSpeak(candidate)}
                 onCancel={reset}
                 onSpeakAgain={() => candidate && speak(candidate.hindi)}
                 onPresent={() => setPresenting(true)}
                 onDecodeWithAi={decodeWithAi}
-                onSave={saveToPhrasebook}
-                saveState={saveState}
+                learning={learning}
+                onUndoLearn={undoLearn}
                 aiAvailable={Boolean(health?.api_key_configured)}
                 decoding={decoding}
                 heard={heard}
@@ -358,39 +369,59 @@ export default function Home() {
                 onSampleConfirm={confirmWithSample}
               />
             ) : (
-              <section className="awaz-rise">
-                <h1 className="text-[2.5rem] font-extrabold leading-[1.08] tracking-[-0.035em] sm:text-5xl xl:text-6xl">
-                  Tap the mic.
-                  <br />
-                  <span className="text-brand">Say it your way.</span>
+              <section>
+                <h1 className="headline text-[3.25rem] leading-[1.1] text-neel sm:text-[4.25rem]">
+                  Say it <span className="text-kesar">yourself.</span>
                 </h1>
+                <p className="mt-1 text-lg text-muted">Your way of speaking. Heard clearly.</p>
                 {ready ? (
                   suggestions.length > 0 && (
-                    <div className="mt-5">
-                      <p className="eyebrow">Try saying</p>
-                      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <div className="card mt-3 px-5 py-2.5">
+                      <h2 className="text-sm font-semibold text-muted">Try saying</h2>
+                      <ul className="mt-1 divide-y-2 divide-malai">
                         {suggestions.map((p) => (
-                          <li key={p.id} className="flex items-center gap-3 rounded-2xl border border-line bg-ink-900/60 px-4 py-2.5 backdrop-blur">
-                            <span aria-hidden className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-indigo-300 to-saffron" />
-                            <span lang={p.hinglish ? "hi-Latn" : "hi"} className="min-w-0 truncate text-[15px] font-medium">
-                              {p.hinglish || p.hindi}
-                            </span>
+                          <li key={p.id} lang="hi-Latn" className="truncate py-1.5 text-lg font-semibold">
+                            {inEnglish(p)}
                           </li>
                         ))}
                       </ul>
                     </div>
                   )
                 ) : (
-                  <button type="button" onClick={() => setSetupOpen(true)} className="btn-primary mt-6 min-h-14 px-8 text-base">
-                    Teach Awaz your voice · 25 seconds
+                  <button type="button" onClick={() => setSetupOpen(true)} className="btn-primary mt-5">
+                    <Icon name="my-voice" />
+                    Teach Awaz your voice
                   </button>
                 )}
               </section>
             )}
 
+            {/* The place only affects the next sentence, so it steps aside while one is reviewed. */}
+            {!result && (
+              <nav aria-label="Where are you?" className="grid grid-cols-3 gap-3">
+                {CONTEXTS.map((c) => {
+                  const active = context === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setContext(c.id)}
+                      className={`flex min-h-[4.75rem] flex-col items-center justify-center rounded-[20px] border-[3px] leading-tight text-neel ${c.tint} ${
+                        active ? "border-neel" : "border-transparent"
+                      }`}
+                    >
+                      <Icon name={c.id} />
+                      <span className={`mt-1 text-base ${active ? "font-bold underline underline-offset-4" : "font-semibold"}`}>{c.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
+
             {samples.length > 0 && (!result || status === "spoken") && (
               <div className="flex flex-wrap items-center gap-2" aria-label="Test with a sample voice">
-                <p className="eyebrow mr-1">Sample voice</p>
+                <p className="mr-1 text-sm font-semibold text-muted">Sample voice</p>
                 {samples
                   .filter((s) => s.id !== "haan")
                   .map((s) => (
@@ -399,9 +430,9 @@ export default function Home() {
                       type="button"
                       disabled={locked || recorder.recording || offline}
                       onClick={() => runSample(s)}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-full border border-indigo-400/35 bg-indigo-500/10 px-4 text-sm font-semibold text-indigo-100 transition hover:bg-indigo-500/20 disabled:opacity-40"
+                      className="inline-flex min-h-14 items-center gap-2 rounded-full bg-paper px-4 text-sm font-semibold text-neel shadow-card disabled:opacity-50"
                     >
-                      <span aria-hidden>{playing === s.id ? "♪" : "▶"}</span>
+                      <Icon name="listen" className="h-5 w-5 text-mor" />
                       {playing === s.id ? "Playing…" : s.label}
                     </button>
                   ))}
@@ -409,62 +440,62 @@ export default function Home() {
             )}
           </div>
 
-          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ink-950 from-60% to-transparent pb-4 pt-10 lg:pointer-events-auto lg:static lg:bg-none lg:p-0">
-            <div className="pointer-events-auto mx-auto flex w-fit max-w-full flex-col items-center px-4">
-              <PushToTalkButton
-                label={pttLabel}
-                mode={micConfirms ? "confirm" : "idle"}
-                onStart={startRecording}
-                onStop={finishRecording}
-                recording={recorder.recording}
-                elapsedMs={recorder.elapsedMs}
-                level={recorder.level}
-                disabled={offline || playing !== null}
-                busy={busy}
-                spacebar={!setupOpen && !presenting}
-                failed={Boolean(recorder.error)}
-              />
-              {(recorder.error || error) && (
-                <p role="alert" className="mt-2 max-w-sm rounded-2xl border border-amber-400/25 bg-amber-500/10 px-4 py-2 text-center text-sm text-amber-100">
-                  {recorder.error ? RECORDER_MESSAGES[recorder.error] : error}
-                </p>
-              )}
-              {captions.supported && (
-                <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-mute" title="Captions use your browser's speech service, which sends audio online.">
-                  <input
-                    id="captions"
-                    type="checkbox"
-                    checked={captionsOn}
-                    onChange={(e) => {
-                      toggleCaptions(e.target.checked);
-                      e.target.blur(); // keep Space for the microphone
-                    }}
-                    className="accent-indigo-500"
-                  />
-                  Live captions (uses your browser’s online service)
-                </label>
-              )}
+          <div className={`flex flex-col items-center lg:order-2 ${result ? "order-2" : "order-1"}`}>
+            {/* One set of bars per layout: they mark progress only while the mic has none. */}
+            <p className="flex min-h-8 items-center gap-3 text-sm font-semibold text-muted">
+              {micMode === "idle" && !recorder.recording && <Bars height={28} lit={step + 1} />}
+              Step {step + 1} of {STEPS.length}: {STEPS[step]}
+            </p>
+            <PushToTalkButton
+              label={pttLabel}
+              mode={micMode}
+              onStart={startRecording}
+              onStop={finishRecording}
+              recording={recorder.recording}
+              elapsedMs={recorder.elapsedMs}
+              level={recorder.level}
+              disabled={offline || playing !== null}
+              busy={busy}
+              spacebar={!setupOpen && !presenting && !legal}
+              failed={Boolean(recorder.error)}
+            />
+            {(recorder.error || error || confirmMessage) && (
+              <div role="alert" className="mt-3 max-w-sm rounded-[20px] bg-shop px-4 py-2 text-center text-sm font-semibold text-kesar-ink">
+                <p>{recorder.error ? RECORDER_MESSAGES[recorder.error] : (error ?? confirmMessage)}</p>
+              </div>
+            )}
+            {captions.supported && (
+              <label className="mt-2 flex min-h-11 items-center gap-2 text-sm text-muted" title="Captions use your browser's speech service, which sends audio online.">
+                <input
+                  id="captions"
+                  type="checkbox"
+                  checked={captionsOn}
+                  onChange={(e) => {
+                    toggleCaptions(e.target.checked);
+                    e.target.blur(); // keep Space for the microphone
+                  }}
+                  className="h-5 w-5 accent-neel"
+                />
+                Live captions (uses your browser’s online service)
+              </label>
+            )}
+            <div className="flex gap-6 text-sm font-semibold text-mor">
+              <button type="button" onClick={() => setLegal("privacy")} className="min-h-11 underline underline-offset-4">
+                Privacy policy
+              </button>
+              <button type="button" onClick={() => setLegal("terms")} className="min-h-11 underline underline-offset-4">
+                Terms of use
+              </button>
             </div>
           </div>
         </div>
-
-        <ol aria-label="How Awaz works" className="grid grid-cols-3 gap-2 sm:gap-4">
-          {STEPS.map((s, i) => (
-            <li key={s.title} aria-current={i === step ? "step" : undefined} className="min-w-0">
-              <div className={`h-1 rounded-full transition-colors duration-500 ${i <= step ? "bg-gradient-to-r from-indigo-400 to-saffron" : "bg-white/10"}`} />
-              <p className={`mt-2 text-sm font-semibold transition-colors ${i === step ? "text-white" : "text-mute"}`}>
-                <span className="mr-2 tabular-nums text-indigo-300">{i + 1}</span>
-                {s.title}
-              </p>
-              <p className="mt-0.5 hidden text-xs text-mute sm:block [@media(max-height:760px)]:hidden">{s.detail}</p>
-            </li>
-          ))}
-        </ol>
       </main>
 
       {presenting && candidate && (
         <Presenter hindi={candidate.hindi} hinglish={candidate.hinglish} onSpeak={() => speak(candidate.hindi)} onClose={closePresenter} />
       )}
+
+      {legal && <LegalDialog page={legal} onClose={closeLegal} />}
 
       <EnrollmentModal
         open={setupOpen}
@@ -474,6 +505,8 @@ export default function Home() {
           refresh();
         }}
         onChanged={refresh}
+        learnOn={learnOn}
+        onLearnChange={toggleLearn}
       />
     </>
   );

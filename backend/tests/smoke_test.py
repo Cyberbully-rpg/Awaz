@@ -127,8 +127,80 @@ def main():
         check(client.get("/api/health").json()["enrolled_phrases"] == 3, "health counts updated")
 
         check_sample_voice(client)
+        check_context_ranking()
+        check_learning(client)
 
         print(f"All checks passed. Slowest Tier 1 request: {max(timings):.0f} ms")
+
+
+def check_context_ranking():
+    """The current place breaks near-ties, but a clearly closer phrase still wins."""
+    from app import config, matcher
+
+    def cands(*rows):
+        return [
+            matcher.Candidate(pid, pid, pid, distance=d, length_ok=True, threshold=0.42, context=ctx)
+            for pid, d, ctx in rows
+        ]
+
+    tie = (("shop1", 0.200, "shop"), ("hosp1", 0.215, "hospital"))
+    picked = matcher.decide(cands(*tie), "hospital")
+    check(picked.candidates[0].phrase_id == "hosp1" and not picked.accepted, "near tie: current place shown first, still not auto-matched")
+    lead = (("hosp1", 0.200, "hospital"), ("shop1", 0.215, "shop"))
+    check(not matcher.decide(cands(*lead)).accepted, "small lead with no place: too close to accept")
+    picked = matcher.decide(cands(*lead), "hospital")
+    check(picked.accepted and picked.candidates[0].phrase_id == "hosp1", "same small lead inside the current place: accepted")
+    clear = (("shop1", 0.10, "shop"), ("hosp1", 0.25, "hospital"))
+    picked = matcher.decide(cands(*clear), "hospital")
+    check(picked.accepted and picked.candidates[0].phrase_id == "shop1", "clearly closer phrase from another place wins")
+    picked = matcher.decide(cands(("hosp1", 0.50, "hospital")), "hospital")
+    check(not picked.accepted, "place bonus never lifts a phrase over its threshold")
+    check(config.CONTEXT_BONUS < config.MARGIN_THRESHOLD, "place bonus is smaller than the margin")
+
+
+def check_learning(client):
+    """Confirmed sentences are kept, so the phrasebook grows with use."""
+    from app import config
+
+    new_wav = utterance([820, 140, 760, 300, 650], seed=21)
+    body = client.post("/api/interpret", data={"context": "shop"}, files=files(new_wav)).json()
+    check(body["tier"] == "no_key", "unsaved sentence is not matched before learning")
+
+    learned = client.post(
+        "/api/learn", data={"context": "shop", "hindi": "मुझे गरम चाय चाहिए।", "hinglish": "Mujhe garam chai chahiye"},
+        files=files(new_wav),
+    ).json()
+    check(learned.get("created") is True and learned["take"] == 1, "new confirmed sentence saved as a phrase")
+    new_id = learned["phrase_id"]
+    body = client.post("/api/interpret", data={"context": "shop"}, files=files(utterance([820, 140, 760, 300, 650], seed=22))).json()
+    check(body["tier"] == "local" and body["matched_phrase_id"] == new_id, "learned sentence now matches offline")
+
+    again = client.post(
+        "/api/learn", data={"context": "shop", "hindi": "मुझे गरम चाय चाहिए"}, files=files(new_wav)
+    ).json()
+    check(again["phrase_id"] == new_id and not again["created"] and again["take"] == 2, "same words reuse the phrase")
+
+    clip = utterance(PATTERNS["p2"], seed=30)
+    takes = [client.post("/api/learn", data={"phrase_id": "p2"}, files=files(clip)).json() for _ in range(3)]
+    check([t["take"] for t in takes] == [3, 4, 5], "confirmed saved phrase gains recordings")
+    check(takes[-1]["takes_count"] == config.MAX_TAKES and takes[-1]["replaced"] == 3, "oldest learned recording replaced at the limit")
+    check(client.delete("/api/phrases/p2/takes/5").json()["takes_count"] == config.MAX_TAKES - 1, "undo removes a learned recording")
+    check(client.post("/api/learn", data={"phrase_id": "confirm"}, files=files(clip)).status_code == 404, "the Haan slot is never learned into")
+    check(client.post("/api/learn", files=files(clip)).status_code == 400, "learn needs a phrase or text")
+
+    check(client.delete(f"/api/phrases/{new_id}").status_code == 200, "learned phrase can be removed")
+    check(all(p["id"] != new_id for p in client.get("/api/phrases").json()["phrases"]), "removed phrase is gone")
+    check(client.delete("/api/phrases/p2").status_code == 400, "built-in phrase cannot be removed")
+    client.delete("/api/phrases/p2/takes")
+    check(next(p for p in client.get("/api/phrases").json()["phrases"] if p["id"] == "p2")["takes_count"] == 0, "reset clears learned recordings too")
+
+    original = config.MAX_PHRASES
+    config.MAX_PHRASES = len(client.get("/api/phrases").json()["phrases"]) - 1
+    try:
+        full = client.post("/api/learn", data={"hindi": "बिलकुल नया वाक्य"}, files=files(new_wav))
+        check(full.status_code == 409, "a full phrasebook stops learning new sentences")
+    finally:
+        config.MAX_PHRASES = original
 
 
 def check_sample_voice(client):

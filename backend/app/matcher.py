@@ -53,6 +53,9 @@ class Candidate:
     distance: float
     length_ok: bool
     threshold: float
+    context: str = ""
+    # Distance minus the bonus for being in the current place; used for ranking only.
+    score: float = 0.0
 
 
 @dataclass
@@ -62,7 +65,8 @@ class MatchResult:
     confidence: float
 
 
-def match_phrases(live: np.ndarray, templates: list[dict]) -> MatchResult:
+def match_phrases(live: np.ndarray, templates: list[dict], context: str | None = None) -> MatchResult:
+    """Compare a live clip with every saved phrase. `context` favours the current place."""
     candidates = []
     for phrase in templates:
         if phrase["is_confirm"]:
@@ -81,16 +85,31 @@ def match_phrases(live: np.ndarray, templates: list[dict]) -> MatchResult:
                 or adaptive_threshold(
                     feats, 2.0, 0.12, config.DIST_THRESHOLD_FLOOR, config.DIST_THRESHOLD
                 ),
+                context=phrase.get("context", ""),
             )
         )
+    return decide(candidates, context)
+
+
+def decide(candidates: list[Candidate], context: str | None = None) -> MatchResult:
+    """Rank candidates and decide whether the best one is safe to offer.
+
+    Phrases from the current place rank a little higher (config.CONTEXT_BONUS).
+    The best phrase must still be within its own distance threshold, and must
+    beat every other plausible phrase by the margin after that bonus. So an
+    in-place phrase needs a smaller lead over phrases from other places, and an
+    other-place phrase needs a larger lead over in-place ones.
+    """
     if not candidates:
         return MatchResult([], False, 0.0)
+    for c in candidates:
+        c.score = c.distance - (config.CONTEXT_BONUS if context and c.context == context else 0.0)
 
     # Phrases with a plausible length rank ahead of those without.
-    candidates.sort(key=lambda c: (not c.length_ok, c.distance))
+    candidates.sort(key=lambda c: (not c.length_ok, c.score))
     best = candidates[0]
-    rivals = [c.distance for c in candidates[1:] if c.length_ok]
-    margin_ok = not rivals or min(rivals) - best.distance >= config.MARGIN_THRESHOLD
+    rivals = [c.score for c in candidates[1:] if c.length_ok]
+    margin_ok = not rivals or min(rivals) - best.score >= config.MARGIN_THRESHOLD
     accepted = best.length_ok and best.distance <= best.threshold and margin_ok
     # 1.0 at a perfect match, 0.5 exactly on the phrase's threshold.
     confidence = float(np.clip(1.0 - 0.5 * best.distance / best.threshold, 0.0, 1.0))

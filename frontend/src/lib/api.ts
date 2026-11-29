@@ -50,6 +50,21 @@ export interface ConfirmResult {
   reason: "length" | "distance" | "closer_to_phrase" | "not_enrolled" | null;
 }
 
+export interface LearnResult {
+  phrase_id: string;
+  take: number;
+  /** A new phrase was added, rather than a recording to a saved one. */
+  created: boolean;
+  takes_count: number;
+}
+
+/** What happened to the recording of the sentence the user just confirmed. */
+export type Learning =
+  | { state: "saving" }
+  | { state: "saved"; result: LearnResult; label: string }
+  | { state: "undone" }
+  | { state: "error"; message: string };
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -109,6 +124,18 @@ export const api = {
     }),
   confirm: (audio: Blob, demo = false) =>
     request<ConfirmResult>("/confirm", { method: "POST", body: audioForm(audio, { demo: String(demo) }) }),
+  learn: (audio: Blob, context: Context, target: { phraseId: string } | { hindi: string; hinglish: string }) =>
+    request<LearnResult>("/learn", {
+      method: "POST",
+      body: audioForm(
+        audio,
+        "phraseId" in target ? { context, phrase_id: target.phraseId } : { context, hindi: target.hindi, hinglish: target.hinglish },
+      ),
+    }),
+  deleteTake: (phraseId: string, take: number) =>
+    request<{ ok: boolean; takes_count: number }>(`/phrases/${encodeURIComponent(phraseId)}/takes/${take}`, { method: "DELETE" }),
+  deletePhrase: (phraseId: string) =>
+    request<{ ok: boolean }>(`/phrases/${encodeURIComponent(phraseId)}`, { method: "DELETE" }),
   cleanTranscript: (text: string) =>
     request<{ text: string; removed: number }>("/transcript", {
       method: "POST",
