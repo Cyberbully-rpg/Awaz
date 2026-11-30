@@ -1,6 +1,6 @@
 # Awaz
 
-**Build for Bharat · Theme: Access to all.** A voice-first Hindi communication aid for people with slurred or altered speech (after a stroke, or with Parkinson's or cerebral palsy).
+**Scaler × Wispr · India Runs on Voice · Track 05: Everyday Access.** A voice-first Hindi communication aid for people with slurred or altered speech (after a stroke, or with Parkinson's or cerebral palsy).
 
 Tap the mic, speak your way, check the sentence, and say your own **"Haan"**. Awaz speaks it aloud in clear Hindi and shows it in large text, in English letters with the Hindi script below, for a doctor or shopkeeper.
 
@@ -127,4 +127,4 @@ Delete all recordings: `docker compose down -v`
 
 ## Credits
 
-Built for the Build for Bharat hackathon. See [PRD_Project_Awaz.md](PRD_Project_Awaz.md) and [TRD_Project_Awaz.md](TRD_Project_Awaz.md).
+Built for Scaler × Wispr · India Runs on Voice (Track 05: Everyday Access). See [PRD_Project_Awaz.md](PRD_Project_Awaz.md) and [TRD_Project_Awaz.md](TRD_Project_Awaz.md).
