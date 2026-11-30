@@ -94,6 +94,7 @@ Other routes: `DELETE /api/phrases/{id}/takes/{take}` undoes one learned recordi
 
 ```
 docker-compose.yml     two services; only port 3000 is published
+Dockerfile             backend image (the web app's is frontend/Dockerfile)
 .env.example           optional keys
 backend/               FastAPI on Python 3.12
   app/main.py          API routes
