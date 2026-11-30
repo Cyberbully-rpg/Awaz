@@ -1,5 +1,9 @@
 # Awaz
 
+<p align="center">
+  <img src="docs/awaz-logo.svg" alt="Awaz logo" width="360">
+</p>
+
 **Scaler × Wispr · India Runs on Voice · Track 05: Everyday Access.** A voice-first Hindi communication aid for people with slurred or altered speech (after a stroke, or with Parkinson's or cerebral palsy).
 
 Tap the mic, speak your way, check the sentence, and say your own **"Haan"**. Awaz speaks it aloud in clear Hindi and shows it in large text, in English letters with the Hindi script below, for a doctor or shopkeeper.
